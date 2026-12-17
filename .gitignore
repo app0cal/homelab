@@ -1,0 +1,27 @@
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# External repositories
+/docker/builds/ignis-auth/
+/docker/builds/NaviMedia/
+
+# Persistent application data
+**/appdata/*/*
+!**/appdata/*/.gitkeep
+
+# Hosted services runtime data
+/docker/hosted/minecraft/data/
+/docker/code-server/config/
+
+# Media storage and downloads
+/media
+/downloads
+
+# Editor backup files
+*.save
+*.save.[0-9]*
+*.swp
+*.swo
+*~

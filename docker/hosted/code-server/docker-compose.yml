@@ -1,0 +1,30 @@
+services:
+  code-server:
+    build:
+        context: .
+        dockerfile: Dockerfile
+
+    image: local/code-server-dev:latest
+    container_name: code-server
+
+    environment:
+      - PUID=1000
+      - PGID=1000
+      - TZ=America/New_York
+      - PASSWORD=${password}
+      - DEFAULT_WORKSPACE=/workspace
+
+    volumes:
+      - ./config:/config
+      - ./workspace:/workspace
+
+    ports:
+      - "127.0.0.1:8443:8443"
+
+    networks:
+      - tunnels
+
+    restart: unless-stopped
+networks:
+  tunnels:
+    external: true

@@ -1,0 +1,17 @@
+services:
+  homeglance:
+    image: glanceapp/glance
+    container_name: homeglance
+    restart: unless-stopped
+    volumes:
+      - ./config:/app/config
+
+    ports:
+      - "9123:8080"
+
+    networks:
+      - tunnels
+
+networks:
+  tunnels:
+    external: true

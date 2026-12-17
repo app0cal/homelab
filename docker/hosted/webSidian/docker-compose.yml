@@ -1,0 +1,25 @@
+services:
+  ignis:
+    image: ignis-homelab:auth
+    build:
+      context: ../scripts/ignis-auth
+      dockerfile: apps/ignis-server/Dockerfile
+    container_name: ignis
+    restart: unless-stopped
+
+    environment:
+      PUID: "1000"
+      PGID: "1000"
+      IGNIS_PASSWORD_FILE: ${password}
+      IGNIS_PUBLIC_ORIGIN: ${origin}
+
+    ports:
+      - "1233:8080"
+
+    volumes:
+      - ./vaults:/vaults
+      - ./data:/app/data
+      - obsidian-app:/app/obsidian-app
+
+volumes:
+  obsidian-app:

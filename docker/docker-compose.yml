@@ -1,0 +1,294 @@
+x-common: &common
+  restart: unless-stopped
+  networks:
+    - homelab
+
+x-linuxserver-env: &linuxserver-env
+  PUID: ${PUID}
+  PGID: ${PGID}
+  TZ: ${TZ}
+
+services:
+#  navimedia:
+#    <<: *common
+#    build: ./builds/NaviMedia
+#    container_name: navimedia
+#    restart: unless-stopped
+#    networks:
+#      - homelab
+#    environment:
+#      MUSIC_ROOT: /music
+#      STATE_DIR: /state
+#      QUEUE_DIR: /queue
+#      DOWNLOAD_DIR: /downloads
+#      CONFIG_DIR: /config
+#      DEFAULT_THUMBNAIL_PATH: /config/default.jpg
+#      SERVICE_PORT: 8765
+#    volumes:
+#      - ${ROOT}/appdata/naviMedia/config:/config
+#      - ${ROOT}/appdata/naviMedia/state:/state
+#      - ${ROOT}/appdata/naviMedia/queue:/queue
+#      - ${ROOT}/appdata/naviMedia/downloads:/downloads
+#     - ${ROOT}/media/music:/music
+#   ports:
+#     - "8765:8765"
+
+  homepage:
+    # responsible for setting up the main homepage for the network and all service
+    <<: *common
+    image: ghcr.io/gethomepage/homepage:latest
+    container_name: homepage
+    ports:
+      - "3000:3000"
+    environment:
+      PUID: ${PUID}
+      PGID: ${PGID}
+      TZ: ${TZ}
+      HOMEPAGE_ALLOWED_HOSTS: "192.168.1.170:3000,100.70.213.60:3000,pibble-homelab:3000,homepage.pibb:3000,homepage.pibb"
+    volumes:
+      - ${ROOT}/appdata/homepage/config:/app/config
+      - ${ROOT}/appdata/homepage/images:/app/public/images
+      - ${ROOT}/appdata/homepage/icons:/app/public/icons
+
+  caddy:
+    image: caddy:latest
+    container_name: caddy
+    restart: unless-stopped
+    networks:
+      - homelab
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./appdata/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./appdata/caddy/data:/data
+      - ./appdata/caddy/config:/config
+
+  jellyfin:
+    <<: *common
+    image: jellyfin/jellyfin:latest
+    container_name: jellyfin
+    ports:
+      - "8096:8096"
+    volumes:
+      - ${ROOT}/appdata/jellyfin/config:/config
+      - ${ROOT}/appdata/jellyfin/cache:/cache
+      - ${DATA}/media/shows:/data/media/shows:ro
+      - ${DATA}/media/movies:/data/media/movies:ro
+      - ${DATA}/media/music:/data/media/music:ro
+  navidrome:
+    <<: *common
+    image: deluan/navidrome:latest
+    container_name: navidrome
+    ports:
+      - "4533:4533"
+    environment:
+      ND_SCANSCHEDULE: 1h
+      ND_LOGLEVEL: info
+      ND_SESSIONTIMEOUT: 24h
+      ND_BASEURL: ""
+      TZ: ${TZ}
+    volumes:
+      - ${ROOT}/appdata/navidrome/data:/data
+      - ${DATA}/media/music:/music:ro
+
+  seerr:
+    image: ghcr.io/seerr-team/seerr:latest
+    container_name: seerr
+    restart: unless-stopped
+    environment:
+      - TZ=America/New_York
+      - PORT=5055
+    volumes:
+      - ${ROOT}/appdata/seerr:/app/config
+    ports:
+      - "5055:5055"
+    networks:
+      - homelab
+
+  jellystat-db:
+    image: postgres:18.1
+    container_name: jellystat-db
+    restart: unless-stopped
+    shm_size: "1gb"
+    environment:
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=${JELLYSTAT_POSTGRES_PASSWORD}
+    volumes:
+      - ${ROOT}/appdata/jellystat/postgres:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready --dbname=postgres --username=postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - homelab
+
+  jellystat:
+    image: cyfershepard/jellystat:latest
+    container_name: jellystat
+    restart: unless-stopped
+    environment:
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=${JELLYSTAT_POSTGRES_PASSWORD}
+      - POSTGRES_IP=jellystat-db
+      - POSTGRES_PORT=5432
+      - JWT_SECRET=${JELLYSTAT_JWT_SECRET}
+      - TZ=America/New_York
+    volumes:
+      - ${ROOT}/appdata/jellystat/backup-data:/app/backend/backup-data
+    ports:
+      - "3030:3000"
+    depends_on:
+      jellystat-db:
+        condition: service_healthy
+    networks:
+      - homelab
+  adguardhome:
+    image: adguard/adguardhome:latest
+    container_name: adguardhome
+    network_mode: host
+    restart: unless-stopped
+    volumes:
+      - ${ROOT}/appdata/adguardhome/work:/opt/adguardhome/work
+      - ${ROOT}/appdata/adguardhome/conf:/opt/adguardhome/conf
+
+  uptime-kuma:
+    <<: *common
+    image: louislam/uptime-kuma:1
+    container_name: uptime-kuma
+    ports:
+      - "3001:3001"
+    volumes:
+      - ${ROOT}/appdata/uptime-kuma/data:/app/data
+
+  kavita:
+    image: jvmilazz0/kavita:latest
+    container_name: kavita
+    restart: unless-stopped
+    environment:
+      - TZ=America/New_York
+    volumes:
+      - ${ROOT}/appdata/kavita:/kavita/config
+      - ${ROOT}/media/books:/books
+    ports:
+      - "5000:5000"
+    networks:
+      - homelab
+
+  qbittorrent:
+    <<: *common
+    image: lscr.io/linuxserver/qbittorrent:latest
+    container_name: qbittorrent
+    environment:
+      <<: *linuxserver-env
+      WEBUI_PORT: 8080
+    ports:
+      - "8080:8080"
+      - "6881:6881"
+      - "6881:6881/udp"
+    volumes:
+      - ${ROOT}/appdata/qbittorrent:/config
+      - ${DATA}/downloads:/data/downloads
+
+  portainer:
+    image: portainer/portainer-ce:latest
+    container_name: portainer
+    restart: unless-stopped
+    ports:
+      - "9443:9443"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ${ROOT}/appdata/portainer:/data
+    networks:
+      - homelab
+
+  dozzle:
+    image: amir20/dozzle:latest
+    container_name: dozzle
+    restart: unless-stopped
+    ports:
+      - "9999:8080"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ${ROOT}/appdata/dozzle:/data
+    networks:
+      - homelab
+ #Services part of the arr stack below for jellyfin and other media 
+  lidarr:
+    <<: *common
+    image: lscr.io/linuxserver/lidarr:latest
+    container_name: lidarr
+    environment:
+      <<: *linuxserver-env
+    ports:
+      - "8686:8686"
+    volumes:
+      - ${ROOT}/appdata/lidarr:/config
+      - ${DATA}/downloads:/data/downloads
+      - ${DATA}/media/music:/data/media/music
+
+
+  sonarr:
+    <<: *common
+    image: lscr.io/linuxserver/sonarr:latest
+    container_name: sonarr
+    environment:
+      <<: *linuxserver-env
+    ports:
+      - "8989:8989"
+    volumes:
+      - ${ROOT}/appdata/sonarr:/config
+      - ${DATA}/downloads:/data/downloads
+      - ${DATA}/media/shows:/data/media/shows
+
+  bazarr:
+    <<: *common
+    image: lscr.io/linuxserver/bazarr:latest
+    container_name: bazarr
+    environment:
+      <<: *linuxserver-env
+    ports:
+      - "6767:6767"
+    volumes:
+      - ${ROOT}/appdata/bazarr:/config
+      - ${DATA}/media/movies:/data/media/movies
+      - ${DATA}/media/shows:/data/media/shows
+
+  radarr:
+    <<: *common
+    image: lscr.io/linuxserver/radarr:latest
+    container_name: radarr
+    environment:
+      <<: *linuxserver-env
+    ports:
+      - "7878:7878"
+    volumes:
+      - ${ROOT}/appdata/radarr:/config
+      - ${DATA}/downloads:/data/downloads
+      - ${DATA}/media/movies:/data/media/movies
+
+  prowlarr:
+    <<: *common
+    image: lscr.io/linuxserver/prowlarr:latest
+    container_name: prowlarr
+    environment:
+      <<: *linuxserver-env
+    ports:
+      - "9696:9696"
+    volumes:
+      - ${ROOT}/appdata/prowlarr:/config
+
+  flaresolverr:
+    <<: *common
+    image: ghcr.io/flaresolverr/flaresolverr:v3.4.6
+    container_name: flaresolverr
+    environment:
+      LOG_LEVEL: info
+      TZ: ${TZ}
+    ports:
+      - "8191:8191"
+
+networks:
+  homelab:
+    driver: bridge

@@ -1,0 +1,84 @@
+services:
+  minecraft:
+    image: itzg/minecraft-server:latest
+    container_name: minecraft
+    pull_policy: daily
+    restart: unless-stopped
+
+    ports:
+      - "25565:25565/tcp"
+
+    environment:
+      EULA: "TRUE"
+      TYPE: "PAPER"
+      VERSION: "26.2"
+      PAUSE_WHEN_EMPTY_SECONDS: "120"
+
+      TZ: "America/New_York"
+
+      INIT_MEMORY: "2G"
+      MAX_MEMORY: "5G"
+
+      MOTD: "welcoem to pugtopia"
+      MODE: "survival"
+      DIFFICULTY: "normal"
+      MAX_PLAYERS: "12"
+      PVP: "true"
+      ONLINE_MODE: "true"
+
+      VIEW_DISTANCE: "10"
+      SIMULATION_DISTANCE: "8"
+
+      WHITELIST: |
+        OozyBagel
+        Cantaaaaloupe
+
+      EXISTING_WHITELIST_FILE: "SYNCHRONIZE"
+      ENFORCE_WHITELIST: "true"
+
+      OPS: |
+        OozyBagel
+
+      RCON_PASSWORD_FILE: /run/secrets/rcon_pass
+
+
+    volumes:
+      - ./data:/data
+
+    secrets:
+      - rcon_pass
+
+    tty: true
+    stdin_open: true
+
+  backups:
+    image: itzg/mc-backup:latest
+    container_name: minecraft-backups
+    restart: unless-stopped
+
+    depends_on:
+      minecraft:
+        condition: service_healthy
+
+    environment:
+      RCON_HOST: minecraft
+      RCON_PASSWORD_FILE: /run/secrets/rcon_pass
+
+      BACKUP_NAME: "pibble-minecraft"
+      BACKUP_INTERVAL: "6h"
+      BACKUP_ON_STARTUP: "true"
+      INITIAL_DELAY: "0"
+      PRUNE_BACKUPS_DAYS: "7"
+
+      TZ: "America/New_York"
+
+    volumes:
+      - ./data:/data:ro
+      - /mnt/storage/data/backups/minecraft:/backups
+
+    secrets:
+      - rcon_pass
+
+secrets:
+  rcon_pass:
+    file: ./rcon_password
